@@ -1,0 +1,17 @@
+====== STARTING FINANCIAL AUDIT ======
+Forced Update Count: 2676
+JPA Record Count: 2681
+Native SQL Count: 2681
+SQL SUM(total_price) [Clean Column]: 2065064.52
+SEPTEMBER 2026 REVENUE: 113232.64 (Expected: ~113.232,64)
+
+--- SAMPLE ROWS ---
+{guest_name=#45036-866.023, check_in=2025-06-05, total_price=4.14, Total= R$  4.143,56 }
+{guest_name=#45051-180.854, check_in=2025-06-23, total_price=10.38, Total= R$  10.380,00 }
+{guest_name=#45061-688.730, check_in=2025-06-29, total_price=2.44, Total= R$  2.436,00 }
+{guest_name=#45045-559.130, check_in=2025-04-25, total_price=1.78, Total=R$ 1.782,97}
+{guest_name=#44065-595.207, check_in=2025-01-26, total_price=11.16, Total= R$  11.156,00 }
+
+--- TOP DUPLICATE GROUPS ---
+{guest_name=null, check_in=null, c=5}
+====== AUDIT COMPLETE ======

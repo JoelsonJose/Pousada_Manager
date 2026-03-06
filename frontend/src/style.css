@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+:root {
+  --primary: #4f46e5; /* Indigo 600 */
+  --secondary: #64748b; /* Slate 500 */
+}
+
+body {
+  @apply bg-slate-50 text-slate-900;
+}
