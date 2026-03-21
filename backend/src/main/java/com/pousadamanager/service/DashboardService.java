@@ -68,9 +68,11 @@ public class DashboardService {
             BigDecimal revenueSameMonthLastYear = calculateRevenueInMemory(allConfirmed, firstDaySameMonthLastYear, lastDaySameMonthLastYear);
             BigDecimal monthlyRevenueTarget = revenueSameMonthLastYear.multiply(BigDecimal.valueOf(1.15));
 
+            final int TOTAL_ROOMS = 49;
+
             // 4. Occupancy Rate
             long activeBookings = filterOverlappingBookings(allConfirmed, firstDayThisMonth, lastDayThisMonth).size();
-            double occupancyRate = calculateOccupancyRate(allConfirmed, firstDayThisMonth, lastDayThisMonth, 10);
+            double occupancyRate = calculateOccupancyRate(allConfirmed, firstDayThisMonth, lastDayThisMonth, TOTAL_ROOMS);
 
             // 5. Projections (Next 30 Days based on Avg)
             BigDecimal avgDailyRevenueLastMonth = BigDecimal.ZERO;
@@ -107,11 +109,30 @@ public class DashboardService {
             }
 
             List<Map<String, Object>> dailyPerf = generateDailyPerformance(allConfirmed, thisMonthCheckIns, firstDayThisMonth);
+
+            // Comparative rows for the heatmap (real-world values, last years + projection)
+            List<Map<String, Object>> dailyLastYear = generateDailyPerformance(allConfirmed, filterByCheckIn(allConfirmed, firstDaySameMonthLastYear, lastDaySameMonthLastYear), firstDaySameMonthLastYear);
+            List<Map<String, Object>> dailyTwoYearsAgo = generateDailyPerformance(allConfirmed, filterByCheckIn(allConfirmed, firstDaySameMonthLastYear.minusYears(1), lastDaySameMonthLastYear.minusYears(1)), firstDaySameMonthLastYear.minusYears(1));
+
+            // Enviar todos os dias do mês (não somente semana 01) para exibição automática
+            List<Map<String, Object>> weekCurrent = dailyPerf;
+            List<Map<String, Object>> weekLastYear = dailyLastYear;
+            List<Map<String, Object>> weekTwoYears = dailyTwoYearsAgo;
+            List<Map<String, Object>> weekProjection = calculateProjectedWeekly(weekCurrent, weekLastYear, weekTwoYears);
+
+            List<Map<String, Object>> comparativeWeekly = Arrays.asList(
+                Map.of("label", "Semana 01", "values", weekCurrent),
+                Map.of("label", String.valueOf(targetYear - 1), "values", weekLastYear),
+                Map.of("label", String.valueOf(targetYear - 2), "values", weekTwoYears),
+                Map.of("label", String.valueOf(targetYear + 1) + " Projeção", "values", weekProjection)
+            );
+
             List<String> alerts = generateAlerts(occupancyRate, revenueThisMonth, revenueLastMonth, monthlyRevenueTarget);
 
             logger.info("Successfully calculated all dashboard metrics.");
 
             return DashboardMetricsDto.builder()
+                .weeklyComparativePerformance(comparativeWeekly)
                     .totalRevenueLastMonth(revenueLastMonth)
                     .totalRevenueThisMonth(revenueThisMonth)
                     .activeBookingsCount((int) activeBookings)
@@ -250,15 +271,16 @@ public class DashboardService {
 
     private List<Map<String, Object>> calculateSeasonalityInsights(List<Booking> allConfirmed, int referenceYear) {
         List<Map<String, Object>> insights = new ArrayList<>();
-        addSeasonalityEvent(insights, "Carnaval", LocalDate.of(referenceYear, 2, 10), LocalDate.of(referenceYear, 2, 17), allConfirmed);
-        addSeasonalityEvent(insights, "São João", LocalDate.of(referenceYear, 6, 20), LocalDate.of(referenceYear, 6, 30), allConfirmed);
-        addSeasonalityEvent(insights, "Férias de Julho", LocalDate.of(referenceYear, 7, 1), LocalDate.of(referenceYear, 7, 31), allConfirmed);
-        addSeasonalityEvent(insights, "Réveillon", LocalDate.of(referenceYear, 12, 26), LocalDate.of(referenceYear + 1, 1, 2), allConfirmed);
+        final int TOTAL_ROOMS = 49;
+        addSeasonalityEvent(insights, "Carnaval", LocalDate.of(referenceYear, 2, 10), LocalDate.of(referenceYear, 2, 17), allConfirmed, TOTAL_ROOMS);
+        addSeasonalityEvent(insights, "São João", LocalDate.of(referenceYear, 6, 20), LocalDate.of(referenceYear, 6, 30), allConfirmed, TOTAL_ROOMS);
+        addSeasonalityEvent(insights, "Férias de Julho", LocalDate.of(referenceYear, 7, 1), LocalDate.of(referenceYear, 7, 31), allConfirmed, TOTAL_ROOMS);
+        addSeasonalityEvent(insights, "Réveillon", LocalDate.of(referenceYear, 12, 26), LocalDate.of(referenceYear + 1, 1, 2), allConfirmed, TOTAL_ROOMS);
         return insights;
     }
 
-    private void addSeasonalityEvent(List<Map<String, Object>> list, String name, LocalDate start, LocalDate end, List<Booking> allBookings) {
-        double occupancy = calculateOccupancyRate(allBookings, start, end, 10);
+    private void addSeasonalityEvent(List<Map<String, Object>> list, String name, LocalDate start, LocalDate end, List<Booking> allBookings, int totalRooms) {
+        double occupancy = calculateOccupancyRate(allBookings, start, end, totalRooms);
         
         Map<String, Object> event = new HashMap<>();
         event.put("name", name);
@@ -325,7 +347,7 @@ public class DashboardService {
                     .filter(b -> b.getCheckIn() != null && b.getCheckOut() != null && !b.getCheckIn().isAfter(day) && !b.getCheckOut().isBefore(day))
                     .count() : 0;
                  
-                 double dayOccupancy = (double) activeOnDay / 10 * 100; 
+                 double dayOccupancy = (double) activeOnDay / 49 * 100; 
 
                 Map<String, Object> dayData = new HashMap<>();
                 dayData.put("date", String.format("%02d/%02d", day.getDayOfMonth(), day.getMonthValue()));
@@ -335,6 +357,73 @@ public class DashboardService {
             }
         }
         return dailyPerf;
+    }
+
+    private List<Map<String, Object>> getFirstNDays(List<Map<String, Object>> dailyPerf, int n) {
+        return dailyPerf.stream().limit(n).map(day -> new HashMap<>(day)).collect(Collectors.toList());
+    }
+
+    private List<Map<String, Object>> calculateProjectedWeekly(List<Map<String, Object>> current, List<Map<String, Object>> lastYear, List<Map<String, Object>> twoYearsAgo) {
+        int limit = Math.min(current.size(), Math.min(lastYear.size(), twoYearsAgo.size()));
+        List<Map<String, Object>> projection = new ArrayList<>();
+
+        for (int i = 0; i < limit; i++) {
+            Map<String, Object> curr = current.get(i);
+            Map<String, Object> ly = lastYear.get(i);
+            Map<String, Object> tya = twoYearsAgo.get(i);
+
+            BigDecimal currRev = toBigDecimal(curr.get("revenue"));
+            BigDecimal lyRev = toBigDecimal(ly.get("revenue"));
+            BigDecimal tyaRev = toBigDecimal(tya.get("revenue"));
+            double currOcc = toDouble(curr.get("occupancy"));
+            double lyOcc = toDouble(ly.get("occupancy"));
+            double tyaOcc = toDouble(tya.get("occupancy"));
+
+            double growthRev1 = lyRev.compareTo(BigDecimal.ZERO) > 0 ? currRev.divide(lyRev, 8, RoundingMode.HALF_UP).doubleValue() : 1.0;
+            double growthRev2 = tyaRev.compareTo(BigDecimal.ZERO) > 0 ? lyRev.divide(tyaRev, 8, RoundingMode.HALF_UP).doubleValue() : growthRev1;
+            double avgGrowthRev = (growthRev1 + growthRev2) / 2.0;
+            avgGrowthRev = Math.max(0.85, Math.min(1.35, avgGrowthRev));
+
+            double occGrowth1 = lyOcc > 0 ? currOcc / lyOcc : 1.0;
+            double occGrowth2 = tyaOcc > 0 ? lyOcc / tyaOcc : occGrowth1;
+            double avgGrowthOcc = (occGrowth1 + occGrowth2) / 2.0;
+            avgGrowthOcc = Math.max(0.85, Math.min(1.20, avgGrowthOcc));
+
+            BigDecimal projectedRevenue = currRev.multiply(BigDecimal.valueOf(avgGrowthRev)).setScale(0, RoundingMode.HALF_UP);
+            double projectedOccupancy = Math.min(100.0, currOcc * avgGrowthOcc);
+
+            Map<String, Object> projectedDay = new HashMap<>(curr);
+            projectedDay.put("revenue", projectedRevenue);
+            projectedDay.put("occupancy", projectedOccupancy);
+            projection.add(projectedDay);
+        }
+
+        return projection;
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value instanceof BigDecimal) return (BigDecimal) value;
+        if (value instanceof Number) return BigDecimal.valueOf(((Number) value).doubleValue());
+        if (value instanceof String) {
+            try {
+                return new BigDecimal((String) value);
+            } catch (NumberFormatException e) {
+                return BigDecimal.ZERO;
+            }
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private double toDouble(Object value) {
+        if (value instanceof Number) return ((Number) value).doubleValue();
+        if (value instanceof String) {
+            try {
+                return Double.parseDouble((String) value);
+            } catch (NumberFormatException e) {
+                return 0.0;
+            }
+        }
+        return 0.0;
     }
     
     private List<String> generateAlerts(double occupancyRate, BigDecimal thisMonth, BigDecimal lastMonth, BigDecimal target) {

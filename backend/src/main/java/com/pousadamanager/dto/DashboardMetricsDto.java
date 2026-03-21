@@ -22,6 +22,7 @@ public class DashboardMetricsDto {
     
     // New fields for Redesign
     private List<Map<String, Object>> weeklyPerformance; // Day -> Revenue, Occupancy
+    private List<Map<String, Object>> weeklyComparativePerformance; // label + values for multi-year compare
     private Map<Integer, BigDecimal> yearOverYearRevenue; // Year -> Total
     private Map<String, Double> revenueByChannel; // Source -> Percentage
     private List<String> alerts; // List of text alerts

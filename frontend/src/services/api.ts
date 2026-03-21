@@ -17,6 +17,17 @@ export interface DashboardMetrics {
     projectedRevenueHighSeason?: number;
     revenueVsProjectionChartData: any[];
     weeklyPerformance: { date: string; revenue: number; occupancy: number }[];
+    
+    // ADICIONE ESTE CAMPO ABAIXO:
+    weeklyComparativePerformance?: Array<{
+        label: string | number;
+        values: Array<{
+            date: string | number;
+            revenue: number;
+            occupancy: number;
+        }>;
+    }>;
+
     yearOverYearRevenue: Record<number, number>;
     revenueByChannel: Record<string, number>;
     alerts: string[];
@@ -37,7 +48,6 @@ export interface DashboardMetrics {
         expectationOccupancy: number; // 0-100
     }>;
 }
-
 export interface Room {
     id: number;
     number: string;
